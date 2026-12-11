@@ -172,10 +172,12 @@ async function fetchMissingCount() {
 watch([search, statusFilter, planFilter, missingEntityName, stageFilter, noSubscription], () => { page.value = 1; fetchCustomers() })
 watch(page, fetchCustomers)
 
-// Last pickup: prefer lastPickupDate, fall back to locationUpdatedAt
+// Last pickup comes only from the server-provided lastPickupDate. The previous
+// fallback to locationUpdatedAt surfaced unrelated record-update timestamps
+// (tracking updatedAt) whenever lastPickupDate was missing or null.
 function lastPickupDisplay(c: CustomerListItem) {
-  const date = c.lastPickupDate ?? c.locationUpdatedAt
-  if (!date) return '—'
+  const date = c.lastPickupDate
+  if (!date) return ''
   return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
