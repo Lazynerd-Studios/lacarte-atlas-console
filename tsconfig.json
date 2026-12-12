@@ -1,18 +1,8 @@
 {
   // https://nuxt.com/docs/guide/concepts/typescript
-  "files": [],
-  "references": [
-    {
-      "path": "./.nuxt/tsconfig.app.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.server.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.shared.json"
-    },
-    {
-      "path": "./.nuxt/tsconfig.node.json"
-    }
-  ]
+  // Extend the generated app config directly so the editor's Vue/TS plugin
+  // resolves the `~`/`@` aliases for .vue files. The solution-style root
+  // (files: [] + project references) is not reliably associated with .vue
+  // files by the TS plugin, which surfaces as TS2307 on `~/...` imports.
+  "extends": "./.nuxt/tsconfig.app.json"
 }
