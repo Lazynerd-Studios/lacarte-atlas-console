@@ -9,6 +9,11 @@ dist
 # Node dependencies
 node_modules
 
+# This repo's committed lockfile is bun.lock. A package-lock.json is only
+# produced when someone installs with npm, and committing the two side by side
+# makes the two resolvers drift apart.
+package-lock.json
+
 # Logs
 logs
 *.log

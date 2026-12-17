@@ -21,20 +21,31 @@ Admin dashboard for LaCarte Waste Management — manage customers, drivers, truc
 
 ## Environment Variables
 
-Copy `.env.example` (create it from the template below) and fill in your values:
+Copy `.env.example` to `.env` and adjust. Live backends:
+
+- staging: `https://lacartestaging.lazynerdstudios.com/api`
+- production: `https://lacarteprod.lazynerdstudios.com/api`
+- OpenAPI spec: `https://lacartestaging.lazynerdstudios.com/openapi/json`
+
+Do **not** point `NUXT_PUBLIC_API_BASE` straight at the backend in local dev. The
+API sits behind a Better Auth `trustedOrigins` allowlist that excludes localhost,
+so sign-in returns `403 INVALID_ORIGIN` before credentials are checked. Leave the
+base at `/api` and let `server/routes/api/[...].ts` proxy to the backend with a
+trusted Origin:
 
 ```bash
-NUXT_PUBLIC_API_BASE=https://your-api.example.com/api
+NUXT_PUBLIC_API_BASE=/api
+NUXT_API_PROXY_TARGET=https://lacartestaging.lazynerdstudios.com/api
+NUXT_API_PROXY_ORIGIN=https://lacartestaging.lazynerdstudios.com
 NUXT_PUBLIC_TOMTOM_API_KEY=your_tomtom_api_key
-NUXT_PUBLIC_SESSION_DURATION_MINUTES=30
-NUXT_PUBLIC_SESSION_WARNING_SECONDS=120
-NUXT_PUBLIC_SESSION_CHECK_INTERVAL_MINUTES=5
 ```
 
 | Variable | Description | Default |
 |---|---|---|
-| `NUXT_PUBLIC_API_BASE` | Backend API base URL | Required |
-| `NUXT_PUBLIC_TOMTOM_API_KEY` | TomTom Maps API key | Required |
+| `NUXT_PUBLIC_API_BASE` | API base the browser calls. Use `/api` for the dev proxy | `https://lacarte.lazynerdstudios.com/api` (unreachable) |
+| `NUXT_API_PROXY_TARGET` | Server-only. Where the dev proxy forwards `/api/**`. Unset = proxy disabled | `''` |
+| `NUXT_API_PROXY_ORIGIN` | Server-only. `Origin` header the proxy sends | derived from the target |
+| `NUXT_PUBLIC_TOMTOM_API_KEY` | TomTom Maps API key (required for `/tracking`) | `''` |
 | `NUXT_PUBLIC_SESSION_DURATION_MINUTES` | Session lifetime in minutes | `30` |
 | `NUXT_PUBLIC_SESSION_WARNING_SECONDS` | Seconds before expiry to show warning | `120` |
 | `NUXT_PUBLIC_SESSION_CHECK_INTERVAL_MINUTES` | Periodic session validation interval | `5` |
@@ -45,10 +56,20 @@ NUXT_PUBLIC_SESSION_CHECK_INTERVAL_MINUTES=5
 bun install
 ```
 
+npm works too — the dependency tree is now peer-clean, so no extra flags are needed:
+
+```bash
+npm install
+```
+
+`pinia` is declared as a direct dependency rather than left as an implicit peer of
+`@pinia/nuxt`. Bun installs peers automatically, but npm skips them, and without it
+the app 500s on boot with `Cannot find package 'pinia'`.
+
 ## Development
 
 ```bash
-bun run dev
+bun run dev     # or: npm run dev
 ```
 
 Starts the dev server at `http://localhost:3000` with hot module replacement.

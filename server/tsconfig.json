@@ -1,0 +1,9 @@
+{
+  // Scopes server/** to Nitro's type project. The root tsconfig.json extends
+  // .nuxt/tsconfig.app.json (needed so the editor resolves `~`/`@` aliases in
+  // .vue files), and that app project explicitly excludes ../server and maps
+  // `#imports` to the *client* import catalogue — which is why server utils like
+  // defineEventHandler/proxyRequest appeared "missing" here. The server project
+  // resolves `#imports` to .nuxt/types/nitro-imports.d.ts, which has them.
+  "extends": "../.nuxt/tsconfig.server.json"
+}
