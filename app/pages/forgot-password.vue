@@ -28,10 +28,25 @@ async function onSubmit() {
   loading.value = true
   try {
     const api = useApi()
-    await api.post('/auth/forgot-password', { email: email.value })
+    // Two things were wrong here:
+    //  1. `/auth/forgot-password` does not exist on the backend (404). The real
+    //     Better Auth route is `/auth/request-password-reset`.
+    //  2. `api.post()` resolves to null on failure instead of throwing, so the
+    //     catch block below was unreachable and the page showed the "Check your
+    //     email" success state for requests that had actually failed.
+    //     `api.request()` is the raw helper and does throw, so errors surface.
+    await api.request('/auth/request-password-reset', {
+      method: 'POST',
+      body: JSON.stringify({ email: email.value }),
+    })
     submitted.value = true
   } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'Something went wrong. Please try again.'
+    const message = e instanceof Error ? e.message : ''
+    // Staging currently answers 400 RESET_PASSWORD_DISABLED, which the raw
+    // backend wording explains poorly to an admin who just wants a reset.
+    error.value = /isn'?t enabled/i.test(message)
+      ? 'Password reset is turned off on this server. Contact an administrator to reset your password.'
+      : message || 'Something went wrong. Please try again.'
   } finally {
     loading.value = false
   }
