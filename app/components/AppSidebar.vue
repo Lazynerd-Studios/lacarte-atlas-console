@@ -12,6 +12,11 @@ const collapsed = useState('sidebarCollapsed', () => false)
 const navLinks = computed(() => [
   { label: 'Dashboard',          icon: 'i-lucide-layout-dashboard', to: '/', permission: null },
   { label: 'Customers',          icon: 'i-lucide-users',            to: '/customers', permission: 'customers.view' },
+  // Registration agent attribution (registration-agent-attribution.md §2/§3).
+  // Both pages sit under /customers so permissions.global.ts gates them on
+  // customers.view, which is what the endpoints require.
+  { label: 'My Registrations',   icon: 'i-lucide-user-check',       to: '/customers/my-registrations', permission: 'customers.view' },
+  { label: 'Registration Report', icon: 'i-lucide-chart-no-axes-column', to: '/customers/registration-report', permission: 'customers.view' },
   { label: 'Drivers & Trucks',   icon: 'i-lucide-truck',            to: '/drivers', permission: 'drivers.view' },
   { label: 'Pickup Requests',    icon: 'i-lucide-package',          to: '/pickups', permission: 'pickups.view' },
   { label: 'Live Tracking',      icon: 'i-lucide-map-pin',          to: '/tracking', permission: 'tracking.view' },
@@ -74,7 +79,14 @@ const userEmail   = computed(() => authStore.user?.email || 'admin@lacarte.com')
 
 function isActive(to: string) {
   if (to === '/') return route.path === '/'
-  return route.path.startsWith(to)
+  // Segment-boundary match, so '/customers' never claims '/customers-archive'
+  if (route.path !== to && !route.path.startsWith(`${to}/`)) return false
+  // The most specific link wins: Customers stays dim on /customers/my-registrations
+  return !navLinks.value.some(
+    link => link.to !== to
+      && link.to.startsWith(`${to}/`)
+      && (route.path === link.to || route.path.startsWith(`${link.to}/`)),
+  )
 }
 
 function toggleGroup(group: 'reports' | 'management' | 'comms') {

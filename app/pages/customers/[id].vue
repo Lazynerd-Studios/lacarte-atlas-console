@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import type { Customer, CustomerBin, CustomerPickupHistoryEntry } from '~/types/customer'
+import type { Customer, CustomerBin, CustomerPickupHistoryEntry, OccupancyRole } from '~/types/customer'
 import { ONBOARDING_STEP_KEYS, stageTone, stagePercent, stepLabel, stepApplicable, nextActionFor } from '~/utils/onboarding'
+import { occupancyLabel } from '~/utils/occupancy'
+import { SELF_REGISTERED_LABEL } from '~/utils/registrations'
 
 definePageMeta({ layout: 'dashboard' })
 
@@ -61,16 +63,26 @@ async function fetchCustomer() {
   loading.value = false
 }
 
-// Resolve the "created by" admin name from createdById via the team endpoint.
-// Fails quietly — the creator may no longer be a team member.
+// The detail response now carries createdBy { id, name, email } inline
+// (registration-agent-attribution.md §4). The /team/:id lookup stays as a
+// fallback for a backend that returns createdById without the resolver, and it
+// fails quietly — the creator may no longer be a team member.
 const createdByName = ref('')
 
 async function fetchCreatedBy() {
-  const id = customer.value?.createdById
-  if (!id) return
+  const c = customer.value
+  if (!c) return
+  if (c.createdBy?.name) {
+    createdByName.value = c.createdBy.name
+    return
+  }
+  if (!c.createdById) {
+    createdByName.value = ''
+    return
+  }
   const api = useApi()
   try {
-    const member = await api.request<{ user?: { name?: string; email?: string }; name?: string }>(`/team/${id}`)
+    const member = await api.request<{ user?: { name?: string; email?: string }; name?: string }>(`/team/${c.createdById}`)
     createdByName.value = member?.user?.name || member?.name || ''
   } catch {
     createdByName.value = ''
@@ -80,9 +92,9 @@ async function fetchCreatedBy() {
 const createdByDisplay = computed(() => {
   const c = customer.value
   if (!c) return '—'
-  if (c.createdById) return createdByName.value || 'Unknown admin'
-  if (c.createdVia === 'customer') return 'Self sign-up'
-  return '—'
+  if (c.createdById) return c.createdBy?.name || createdByName.value || 'Unknown'
+  // No agent attached: the customer registered themselves on the app
+  return SELF_REGISTERED_LABEL
 })
 
 onMounted(fetchCustomer)
@@ -165,6 +177,7 @@ async function handleEditCustomer(payload: {
   zoneId: string
   phoneNumber: string
   entityName?: string | null
+  occupancyRole: OccupancyRole | null
   address: string
   city: string
   region: string
@@ -715,7 +728,8 @@ function noteDate(dateString?: string | null): string {
                 { label: 'Account Role',    value: customer.user.role },
                 { label: 'Email Verified',  value: customer.user.emailVerified ? 'Yes' : 'No' },
                 { label: 'Customer Since',  value: customerSince },
-                { label: 'Created By',      value: createdByDisplay },
+                { label: 'Occupancy',       value: occupancyLabel(customer.occupancyRole) },
+                { label: 'Registered By',   value: createdByDisplay },
               ]" :key="row.label" style="display:flex;flex-direction:column;gap:2px">
                 <p style="font-size:14px;color:#6b7280;font-family:'Manrope',sans-serif">{{ row.label }}</p>
                 <p style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif;text-transform:capitalize">{{ row.value }}</p>

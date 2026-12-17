@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import type { Customer } from '~/types/customer'
+import type { Customer, OccupancyRole } from '~/types/customer'
+import { OCCUPANCY_ROLES, occupancyLabel } from '~/utils/occupancy'
 
 const props = defineProps<{
   customer: Customer
@@ -13,6 +14,7 @@ const emit = defineEmits<{
     zoneId: string
     phoneNumber: string
     entityName?: string | null
+    occupancyRole: OccupancyRole | null
     address: string
     city: string
     region: string
@@ -76,6 +78,9 @@ const form = reactive({
   phoneNumber: props.customer.phoneNumber ?? '',
   // Pre-fill the stored business name so an untouched edit keeps it (§3)
   entityName: props.customer.entityName ?? '',
+  // Occupancy ownership (doc §5): blank in the form = "Not set" = sends null.
+  // Annotated so the `?? ''` widening doesn't collapse the field to `string`.
+  occupancyRole: (props.customer.occupancyRole ?? '') as OccupancyRole | '',
   address: props.customer.address ?? '',
   city: props.customer.city ?? '',
   region: props.customer.region ?? '',
@@ -145,6 +150,7 @@ function submit() {
     zoneId: string
     phoneNumber: string
     entityName?: string | null
+    occupancyRole: OccupancyRole | null
     address: string
     city: string
     region: string
@@ -166,6 +172,9 @@ function submit() {
     // §4: empty selection sends null to clear the stored preference
     defaultItemTypeId: form.defaultItemTypeId || null,
     defaultEstimatedQuantityId: form.defaultEstimatedQuantityId || null,
+    // Occupancy ownership (doc §5): the key is always sent — a value sets it,
+    // null clears it back to "Not set". Omitting it would leave it unchanged.
+    occupancyRole: form.occupancyRole || null,
   }
   // Send entityName ONLY for entity categories — the key must be omitted for
   // non-entity types (the API clears the stored name on the switch itself).
@@ -256,6 +265,16 @@ const selectStyle = (hasValue: boolean) =>
             <p style="font-size:13px;color:#92400e;font-family:'Manrope',sans-serif;margin:0">Switching this customer to a non-business category removes their business name.</p>
             <p v-if="clearConfirmed" style="font-size:12px;color:#92400e;font-family:'Manrope',sans-serif;margin:4px 0 0;opacity:0.8">Click “Remove name &amp; save” to confirm.</p>
           </div>
+        </div>
+
+        <!-- Occupancy ownership (doc §5): "Not set" clears the stored value -->
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif">Occupancy Role</label>
+          <select v-model="form.occupancyRole" :style="selectStyle(!!form.occupancyRole)">
+            <option value="">Not set</option>
+            <option v-for="role in OCCUPANCY_ROLES" :key="role" :value="role">{{ occupancyLabel(role) }}</option>
+          </select>
+          <span style="font-size:12px;color:#9ca3af;font-family:'Manrope',sans-serif">How the customer relates to the property. Applies to every customer type.</span>
         </div>
 
         <!-- Bin sizes are managed on the customer's Bin Mix tab (multi-bin-sizes) -->

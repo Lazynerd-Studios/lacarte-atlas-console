@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import type { CustomerListItem, CustomerOnboardingStage, OnboardingCounts } from '~/types/customer'
 import { ONBOARDING_STAGE_ORDER, stageTone, isOnboardingStage } from '~/utils/onboarding'
+import { OCCUPANCY_FILTER_OPTIONS, isOccupancyFilter, occupancyLabel, occupancyQuery, occupancyTone } from '~/utils/occupancy'
+import type { OccupancyFilter } from '~/utils/occupancy'
+import { createdByLabel } from '~/utils/registrations'
 
 definePageMeta({ layout: 'dashboard' })
 
@@ -117,6 +120,91 @@ const noSubscription = computed({
 })
 const onboardingCounts = ref<OnboardingCounts | null>(null)
 
+// ── Registration agent + occupancy filters ──
+// Both are URL-driven like the stage filters, so a filtered view stays
+// shareable/refreshable and other screens (sidebar, report) can deep-link in.
+const authStore = useAuthStore()
+
+const agentFilter = computed<string>({
+  get: () => {
+    const id = route.query.createdById
+    return typeof id === 'string' ? id : ''
+  },
+  set: (id) => {
+    void router.replace({
+      query: { ...route.query, createdById: id || undefined },
+      hash: route.hash,
+    })
+  },
+})
+
+const occupancyFilter = computed<OccupancyFilter>({
+  get: () => (isOccupancyFilter(route.query.occupancy) ? route.query.occupancy : 'all'),
+  set: (value) => {
+    void router.replace({
+      query: { ...route.query, occupancy: value === 'all' ? undefined : value },
+      hash: route.hash,
+    })
+  },
+})
+
+interface AgentOption { id: string; name: string }
+const agents = ref<AgentOption[]>([])
+
+/** True when the agent filter points at the signed-in admin (doc §2's "my" view) */
+const isMyRegistrations = computed(() => {
+  const me = authStore.teamMember?.id
+  return !!me && agentFilter.value === me
+})
+
+// Toolbar labels: the blank occupancy selection reads as a filter title, not "All"
+const occupancyFilterOptions = OCCUPANCY_FILTER_OPTIONS.map(o => ({
+  value: o.value,
+  label: o.value === 'all' ? 'All Occupancy' : o.label,
+}))
+
+const agentFilterLabel = computed(() => (
+  isMyRegistrations.value
+    ? 'My registrations'
+    : agents.value.find(a => a.id === agentFilter.value)?.name || 'Selected agent'
+))
+
+// Read with the raw request: an admin whose role lacks team.view gets a 403 from
+// /team/, and that must not spray an error toast over an otherwise fine list.
+// /team/ is paginated (default 20, max 100 per page), so walk every page or agents
+// beyond the first page could never be filtered on.
+const AGENTS_PAGE_SIZE = 100
+const AGENTS_MAX_PAGES = 50
+
+async function fetchAgents() {
+  type TeamPage = {
+    data?: { id: string; user?: { name?: string; email?: string } }[]
+    pagination?: { hasNextPage?: boolean }
+  }
+  try {
+    const members: NonNullable<TeamPage['data']> = []
+    for (let page = 1; page <= AGENTS_MAX_PAGES; page++) {
+      const res = await api.request<TeamPage>(`/team/?page=${page}&limit=${AGENTS_PAGE_SIZE}`)
+      members.push(...(res?.data ?? []))
+      if (!res?.pagination?.hasNextPage) break
+    }
+    agents.value = members.map(m => ({
+      id: m.id,
+      name: m.user?.name?.trim() || m.user?.email || m.id,
+    }))
+  } catch {
+    agents.value = []
+  }
+  // The signed-in agent must stay selectable/filterable without team.view
+  const me = authStore.teamMember
+  if (me?.id && !agents.value.some(a => a.id === me.id)) {
+    agents.value = [
+      { id: me.id, name: `${me.firstName ?? ''} ${me.lastName ?? ''}`.trim() || authStore.user?.name || 'Me' },
+      ...agents.value,
+    ]
+  }
+}
+
 // The counts endpoint is not in the checked-in apidoc yet — use the raw request
 // so an undeployed route degrades silently (tiles hide) instead of toasting.
 async function fetchOnboardingCounts() {
@@ -150,6 +238,12 @@ async function fetchCustomers() {
   if (missingEntityName.value) params.set('missingEntityName', 'true')
   if (stageFilter.value) params.set('onboardingStage', stageFilter.value)
   if (noSubscription.value) params.set('subscribed', 'false')
+  // Registration agent attribution: createdById is the team member's id
+  if (agentFilter.value) params.set('createdById', agentFilter.value)
+  // Occupancy ownership: "Not set" maps to missingOccupancyRole, not occupancyRole
+  for (const [key, value] of Object.entries(occupancyQuery(occupancyFilter.value))) {
+    params.set(key, value)
+  }
 
   const api = useApi()
   const data = await api.get<{ data: CustomerListItem[]; pagination: { total: number } }>(`/customer/admin/list?${params}`)
@@ -169,7 +263,7 @@ async function fetchMissingCount() {
   if (data) missingCount.value = data.pagination?.total ?? 0
 }
 
-watch([search, statusFilter, planFilter, missingEntityName, stageFilter, noSubscription], () => { page.value = 1; fetchCustomers() })
+watch([search, statusFilter, planFilter, missingEntityName, stageFilter, noSubscription, agentFilter, occupancyFilter], () => { page.value = 1; fetchCustomers() })
 watch(page, fetchCustomers)
 
 // Last pickup comes only from the server-provided lastPickupDate. The previous
@@ -186,6 +280,7 @@ onMounted(async () => {
   await fetchCustomers()
   fetchMissingCount()
   fetchOnboardingCounts()
+  fetchAgents()
   initialLoading.value = false
 })
 
@@ -241,6 +336,8 @@ async function downloadExcel() {
       Phone: c.phoneNumber ?? '—',
       Address: c.address ?? '—',
       Plan: formatPlanLabel(c.customerType?.name),
+      Occupancy: occupancyLabel(c.occupancyRole),
+      'Registered By': createdByLabel(c.createdBy),
       'Last Pickup': lastPickupDisplay(c),
       Balance: c.balance ?? 0,
       Status: c.status ?? '—',
@@ -374,6 +471,33 @@ function statusBadge(status: string) {
         </button>
       </div>
 
+      <!-- Registration agent + occupancy filters: createdById=<uuid> /
+           occupancyRole=<value> | missingOccupancyRole=true (both docs §1) -->
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:14px" class="filters-grid">
+        <div style="position:relative">
+          <select
+            v-model="agentFilter"
+            title="Filter by registration agent"
+            style="width:100%;height:40px;padding:0 36px 0 16px;background:white;border:1px solid #e5e7eb;border-radius:16px;font-size:14px;color:#0a0d12;font-family:'Manrope',sans-serif;outline:none;cursor:pointer;appearance:none"
+          >
+            <option value="">All Agents</option>
+            <option v-for="a in agents" :key="a.id" :value="a.id">{{ a.name }}</option>
+          </select>
+          <UIcon name="i-lucide-chevron-down" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:#6b7280;pointer-events:none" />
+        </div>
+
+        <div style="position:relative">
+          <select
+            v-model="occupancyFilter"
+            title="Filter by occupancy role"
+            style="width:100%;height:40px;padding:0 36px 0 16px;background:white;border:1px solid #e5e7eb;border-radius:16px;font-size:14px;color:#0a0d12;font-family:'Manrope',sans-serif;outline:none;cursor:pointer;appearance:none"
+          >
+            <option v-for="o in occupancyFilterOptions" :key="o.value" :value="o.value">{{ o.label }}</option>
+          </select>
+          <UIcon name="i-lucide-chevron-down" style="position:absolute;right:10px;top:50%;transform:translateY(-50%);width:16px;height:16px;color:#6b7280;pointer-events:none" />
+        </div>
+      </div>
+
       <!-- Saved filter chip (§5): customers in entity categories with no business name yet -->
       <div style="margin-top:14px;display:flex;gap:8px;flex-wrap:wrap">
         <button
@@ -394,19 +518,45 @@ function statusBadge(status: string) {
           <UIcon name="i-lucide-credit-card" style="width:14px;height:14px" />
           No active subscription
         </button>
+        <!-- Active registration agent filter — clears back to All Agents -->
+        <button
+          v-if="agentFilter"
+          type="button"
+          title="Clear agent filter"
+          @click="agentFilter = ''"
+          style="display:flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:1000px;border:1px solid #7c3aed;background:#f5f3ff;font-size:13px;font-weight:600;color:#7c3aed;font-family:'Manrope',sans-serif;cursor:pointer"
+        >
+          <UIcon name="i-lucide-user-check" style="width:14px;height:14px" />
+          {{ agentFilterLabel }}
+          <UIcon name="i-lucide-x" style="width:13px;height:13px" />
+        </button>
+        <!-- Active occupancy filter — "Not set" maps to missingOccupancyRole -->
+        <button
+          v-if="occupancyFilter !== 'all'"
+          type="button"
+          title="Clear occupancy filter"
+          @click="occupancyFilter = 'all'"
+          style="display:flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:1000px;border:1px solid #0f766e;background:#f0fdfa;font-size:13px;font-weight:600;color:#0f766e;font-family:'Manrope',sans-serif;cursor:pointer"
+        >
+          <UIcon name="i-lucide-home" style="width:14px;height:14px" />
+          {{ occupancyFilterOptions.find(o => o.value === occupancyFilter)?.label ?? 'Occupancy' }}
+          <UIcon name="i-lucide-x" style="width:13px;height:13px" />
+        </button>
       </div>
     </div>
 
     <!-- Table card -->
     <div class="table-scroll" style="background:white;border:1px solid #ececec;border-radius:16px;padding:1px;box-shadow:0 1px 3px rgba(0,0,0,0.1);transition:opacity 0.15s" :style="loading ? 'opacity:0.6' : 'opacity:1'">
-      <table style="width:100%;border-collapse:collapse">
+      <table style="width:100%;border-collapse:collapse;min-width:1240px">
         <thead>
           <tr style="background:#f8f9fa;border-bottom:1px solid #e5e7eb">
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Name</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Phone</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Address</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Plan</th>
+            <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Occupancy</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Bins</th>
+            <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Registered By</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Last Pickup</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Balance</th>
             <th style="padding:14px 16px;text-align:left;font-size:14px;font-weight:600;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">Status</th>
@@ -434,7 +584,18 @@ function statusBadge(status: string) {
                 {{ planBadge(c.customerType?.name).label }}
               </span>
             </td>
+            <!-- Occupancy ownership (doc §2): null renders as a muted "Not set" -->
+            <td style="padding:16px">
+              <span :style="`font-size:12px;font-weight:500;font-family:'Manrope',sans-serif;color:${occupancyTone(c.occupancyRole).fg};background:${occupancyTone(c.occupancyRole).bg};border-radius:14px;padding:3px 10px;white-space:nowrap`">
+                {{ occupancyLabel(c.occupancyRole) }}
+              </span>
+            </td>
             <td style="padding:16px;font-size:14px;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">{{ binSummary(c) }}</td>
+            <!-- Registration agent (doc §1): createdBy is null for app self sign-ups -->
+            <td style="padding:16px;font-family:'Manrope',sans-serif;white-space:nowrap">
+              <p v-if="c.createdBy" style="font-size:14px;color:#1a1a1a;margin:0">{{ c.createdBy.name }}</p>
+              <p v-else style="font-size:13px;color:#9ca3af;margin:0;font-style:italic">Self-registered</p>
+            </td>
             <td style="padding:16px;font-size:14px;color:#1a1a1a;font-family:'Manrope',sans-serif;white-space:nowrap">{{ lastPickupDisplay(c) }}</td>
             <td style="padding:16px;font-size:14px;font-family:'Manrope',sans-serif;white-space:nowrap" :style="(c.balance ?? 0) > 0 ? 'color:#ef4444;font-weight:500' : 'color:#1a1a1a'">
               GHS {{ c.balance ?? 0 }}
@@ -479,7 +640,7 @@ function statusBadge(status: string) {
             </td>
           </tr>
           <tr v-if="customers.length === 0">
-            <td colspan="10" style="padding:48px 16px;text-align:center;font-size:14px;color:#6b7280;font-family:'Manrope',sans-serif">No customers found</td>
+            <td colspan="12" style="padding:48px 16px;text-align:center;font-size:14px;color:#6b7280;font-family:'Manrope',sans-serif">No customers found</td>
           </tr>
         </tbody>
       </table>

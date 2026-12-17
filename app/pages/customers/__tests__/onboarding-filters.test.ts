@@ -23,6 +23,8 @@ beforeEach(() => {
     useApi: () => api,
     useAppToast: () => ({ error: vi.fn(), success: vi.fn() }),
     usePermissions: () => ({ hasPermission: () => true }),
+    // The page reads the signed-in team member to label the agent filter as "Mine".
+    useAuthStore: () => ({ teamMember: null, user: null }),
   })) vi.stubGlobal(name, implementation)
 })
 

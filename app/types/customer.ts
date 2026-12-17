@@ -37,6 +37,49 @@ export interface CustomerZone {
   isActive: boolean
 }
 
+// ── Occupancy ownership (occupancy-ownership-details.md) ──
+
+/**
+ * How the customer relates to the property. Applies to every customer type,
+ * not just entity/business categories. Nullable: `null` means "never answered",
+ * which the UI renders as "Not set".
+ */
+export type OccupancyRole = 'homeowner' | 'estate_manager' | 'tenant' | 'other'
+
+// ── Registration agent attribution (registration-agent-attribution.md) ──
+
+/** The admin/staff member who registered a customer; null for self sign-ups */
+export interface CustomerCreatedBy {
+  id: string
+  name: string
+  email: string
+}
+
+/** One row of GET /customer/admin/registration-report, aggregated per agent */
+export interface RegistrationReportRow {
+  /** null on the "Self-registered" row (customers with no createdById) */
+  agentId: string | null
+  agentName: string
+  /** Registrations inside the from/to window */
+  total: number
+  /** Since the 1st of the current month, bounded by `to` when set */
+  thisMonth: number
+  /** Rolling 30-day window, bounded by `to` when set */
+  last30Days: number
+  /** ISO timestamp of that agent's latest registration; null when never */
+  mostRecent: string | null
+}
+
+/**
+ * GET /customer/admin/registration-report response. Both bounds are optional —
+ * null from/to means all-time data.
+ */
+export interface RegistrationReportResponse {
+  data: RegistrationReportRow[]
+  from: string | null
+  to: string | null
+}
+
 /**
  * One entry in a per_bin customer's bin inventory (multi-bin-sizes).
  * Returned by GET /customer/admin/{id} and list endpoints as
@@ -64,6 +107,15 @@ export interface Customer {
   status: string
   createdVia?: string | null
   createdById?: string | null
+  /**
+   * Resolver for `createdById` (registration-agent-attribution.md). Present on
+   * the admin list rows and the admin detail response; null when the customer
+   * registered themselves on the app. Optional because a backend predating the
+   * feature simply omits the key.
+   */
+  createdBy?: CustomerCreatedBy | null
+  /** Occupancy ownership; null/"Not set" for every customer created before it shipped */
+  occupancyRole?: OccupancyRole | null
   address: string | null
   city: string | null
   region: string | null

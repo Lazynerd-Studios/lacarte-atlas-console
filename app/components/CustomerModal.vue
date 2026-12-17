@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { geocode, reverseGeocode } from '@tomtom-org/maps-sdk/services'
 import type { Feature, Point } from 'geojson'
+import type { OccupancyRole } from '~/types/customer'
+import { OCCUPANCY_ROLES, occupancyLabel } from '~/utils/occupancy'
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -36,6 +38,9 @@ const form = reactive({
   customerTypeId: '',
   zoneId: '',
   entityName: '',
+  // Occupancy ownership (occupancy-ownership-details.md): optional on create —
+  // the key is omitted entirely when left blank so the record stays "Not set".
+  occupancyRole: '' as OccupancyRole | '',
   address: '',
   city: '',
   region: '',
@@ -260,6 +265,10 @@ async function submit() {
   if (needsEntityName.value) {
     payload.entityName = form.entityName.trim()
   }
+  // Occupancy role is optional; blank omits the key so the record stays "Not set" (doc §4)
+  if (form.occupancyRole) {
+    payload.occupancyRole = form.occupancyRole
+  }
   // Raw request (not api.post) so entity-name 400s can be mapped to inline
   // field errors per §7 instead of a generic toast.
   try {
@@ -289,6 +298,11 @@ function handleCreateError(err: unknown) {
     toast.error('Business name not allowed for this category', m)
   } else if (lower.includes('150 characters')) {
     errors.entityName = m
+  } else if (lower.includes('occupancy role')) {
+    // Doc §1: an unrecognised value is a 400 with a fixed message — the dropdown
+    // should make this unreachable, but surface it inline if the API still says so.
+    errors.occupancyRole = m
+    form.occupancyRole = ''
   } else if (lower.includes('customer type not found')) {
     fetchCustomerTypes()
     toast.error('Category unavailable', 'The selected category no longer exists — the list has been refreshed.')
@@ -381,6 +395,22 @@ function onBlur(e: Event, field: string) {
             <option v-for="t in customerTypes" :key="t.id" :value="t.id">{{ t.name }}</option>
           </select>
           <span v-if="errors.customerTypeId" style="font-size:12px;color:#ef4444;font-family:'Manrope',sans-serif">{{ errors.customerTypeId }}</span>
+        </div>
+
+        <!-- Occupancy ownership — optional, applies to every customer type (doc §4) -->
+        <div style="display:flex;flex-direction:column;gap:6px">
+          <label style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif">Occupancy Role</label>
+          <select
+            v-model="form.occupancyRole"
+            :style="`width:100%;height:42px;padding:0 16px;background:white;border:1px solid ${errors.occupancyRole ? '#ef4444' : '#e5e7eb'};border-radius:16px;font-size:14px;color:${form.occupancyRole ? '#1a1a1a' : '#9ca3af'};font-family:'Manrope',sans-serif;outline:none;cursor:pointer;appearance:none;background-image:${chevronBg};background-repeat:no-repeat;background-position:right 12px center;box-sizing:border-box`"
+            @focus="($event.target as HTMLElement).style.borderColor='#ffb400'"
+            @blur="($event.target as HTMLElement).style.borderColor=errors.occupancyRole ? '#ef4444' : '#e5e7eb'"
+          >
+            <option value="">Not set</option>
+            <option v-for="role in OCCUPANCY_ROLES" :key="role" :value="role">{{ occupancyLabel(role) }}</option>
+          </select>
+          <span v-if="errors.occupancyRole" style="font-size:12px;color:#ef4444;font-family:'Manrope',sans-serif">{{ errors.occupancyRole }}</span>
+          <span v-else style="font-size:12px;color:#9ca3af;font-family:'Manrope',sans-serif">Optional — how the customer relates to the property.</span>
         </div>
 
         <!-- Business name (entity names) — rendered only when the selected category requires it -->
