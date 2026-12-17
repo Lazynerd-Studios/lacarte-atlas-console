@@ -28,14 +28,11 @@ const form = reactive({
 })
 const errors = reactive<Record<string, string>>({})
 
-const categoryOptions = [
-  { label: 'Missed Pickup', value: 'missed_pickup' },
-  { label: 'Billing', value: 'billing' },
-  { label: 'Service Request', value: 'service_request' },
-  { label: 'Equipment Issue', value: 'equipment_issue' },
-  { label: 'Schedule Change', value: 'schedule_change' },
-  { label: 'Other', value: 'other' },
-]
+const { categories: categoryOptions, load: loadCategories } = useSupportCategories()
+
+watch(categoryOptions, (opts) => {
+  if (opts.length && !opts.some(c => c.value === form.category)) form.category = opts[0]!.value
+}, { immediate: true })
 
 const priorityOptions = [
   { label: 'Low', value: 'low' },
@@ -104,6 +101,7 @@ async function fetchAllCustomers(): Promise<CustomerOption[]> {
 
 onMounted(async () => {
   loadingOptions.value = true
+  loadCategories()
   customers.value = await fetchAllCustomers()
   loadingOptions.value = false
 })

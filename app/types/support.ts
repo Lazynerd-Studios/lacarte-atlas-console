@@ -39,7 +39,15 @@ export type SupportTicketCategory =
   | 'service_request'
   | 'equipment_issue'
   | 'schedule_change'
+  | 'staff_misconduct'
+  | 'financial_misconduct'
   | 'other'
+
+/** Category option returned by /support/categories */
+export interface SupportCategoryOption {
+  value: SupportTicketCategory
+  label: string
+}
 
 /** High-level support metrics returned by /support/admin/tickets/stats */
 export interface TicketStats {

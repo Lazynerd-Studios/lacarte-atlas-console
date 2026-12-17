@@ -28,15 +28,11 @@ const priorityOptions: { label: string; value: 'all' | SupportTicketPriority }[]
   { label: 'Urgent', value: 'urgent' },
 ]
 
-const categoryOptions: { label: string; value: 'all' | SupportTicketCategory }[] = [
+const { categories, load: loadCategories, categoryLabel } = useSupportCategories()
+const categoryOptions = computed<{ label: string; value: 'all' | SupportTicketCategory }[]>(() => [
   { label: 'All Categories', value: 'all' },
-  { label: 'Missed Pickup', value: 'missed_pickup' },
-  { label: 'Billing', value: 'billing' },
-  { label: 'Service Request', value: 'service_request' },
-  { label: 'Equipment Issue', value: 'equipment_issue' },
-  { label: 'Schedule Change', value: 'schedule_change' },
-  { label: 'Other', value: 'other' },
-]
+  ...categories.value,
+])
 
 // ── Data ──
 const tickets = ref<SupportTicket[]>([])
@@ -150,6 +146,7 @@ function goToPage(page: number) {
 
 onMounted(async () => {
   initialLoading.value = true
+  loadCategories()
   await Promise.all([fetchTicketStats(), fetchTickets()])
   initialLoading.value = false
 })
@@ -167,13 +164,6 @@ function formatDate(dateString: string | null): string {
     minute: '2-digit',
     hour12: true,
   })
-}
-
-function categoryLabel(category: string): string {
-  return category
-    .split('_')
-    .map(word => word.charAt(0).toUpperCase() + word.slice(1))
-    .join(' ')
 }
 
 function priorityStyle(p: string) {
