@@ -543,7 +543,13 @@ function stopBadge(status: string) {
               </div>
               <div style="display:flex;align-items:center;gap:8px">
                 <UIcon name="i-lucide-map-pin" style="width:16px;height:16px;color:#6b7280;flex-shrink:0" />
-                <span style="font-size:14px;color:#6b7280;font-family:'Manrope',sans-serif">
+                <span v-if="driver?.zones?.length" style="font-size:14px;color:#6b7280;font-family:'Manrope',sans-serif;display:flex;flex-wrap:wrap;gap:4px 12px">
+                  <span v-for="z in driver.zones" :key="z.id" :style="`display:inline-flex;align-items:center;${z.isPrimary ? 'font-weight:600;color:#1a1a1a' : ''}`">
+                    <span :style="`display:inline-block;width:8px;height:8px;border-radius:50%;background:${z.color};margin-right:6px`"></span>
+                    {{ z.name }}{{ z.isPrimary && driver.zones.length > 1 ? ' (primary)' : '' }}
+                  </span>
+                </span>
+                <span v-else style="font-size:14px;color:#6b7280;font-family:'Manrope',sans-serif">
                   <span v-if="driver?.zone" :style="`display:inline-block;width:8px;height:8px;border-radius:50%;background:${driver.zone.color};margin-right:6px`"></span>
                   {{ driver?.zone?.name ?? 'No Zone' }}
                 </span>

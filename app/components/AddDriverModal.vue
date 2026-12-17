@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { CreateDriverPayload } from '~/types/driver'
+import { MAX_DRIVER_ZONES } from '~/types/driver'
 
 const emit = defineEmits<{
   (e: 'close'): void
@@ -13,7 +14,7 @@ const form = reactive({
   phoneNumber: '',
   licenseNumber: '',
   licenseExpiry: '',
-  zoneId: '',
+  zoneIds: [] as string[],
   status: 'active',
   perTripRate: '',
   expectedTripsPerMonth: '',
@@ -43,6 +44,7 @@ function validate() {
   if (form.perTripRate === '' || Number(form.perTripRate) < 0) errors.perTripRate = 'Required'
   if (form.expectedTripsPerMonth === '' || Number(form.expectedTripsPerMonth) < 1) errors.expectedTripsPerMonth = 'Must be at least 1'
   if (form.minimumFillRate === '' || Number(form.minimumFillRate) < 0 || Number(form.minimumFillRate) > 100) errors.minimumFillRate = 'Must be 0-100'
+  if (form.zoneIds.length > MAX_DRIVER_ZONES) errors.zoneIds = `Select at most ${MAX_DRIVER_ZONES} zones`
   return Object.keys(errors).length === 0
 }
 
@@ -62,7 +64,8 @@ function submit() {
     phoneNumber: form.phoneNumber,
     licenseNumber: form.licenseNumber,
     licenseExpiry: form.licenseExpiry,
-    zoneId: form.zoneId || undefined,
+    // First entry becomes the primary zone on the backend
+    zoneIds: form.zoneIds.length ? [...form.zoneIds] : undefined,
     status: form.status,
     perTripRate: Number(form.perTripRate) || 0,
     expectedTripsPerMonth: Number(form.expectedTripsPerMonth) || 1,
@@ -158,20 +161,11 @@ function onBlur(e: Event, field: string) {
           <span v-if="errors.licenseExpiry" style="font-size:12px;color:#ef4444;font-family:'Manrope',sans-serif">{{ errors.licenseExpiry }}</span>
         </div>
 
-        <!-- Zone / Status -->
+        <!-- Zones -->
+        <ZoneMultiSelect v-model="form.zoneIds" :zones="zones" :max="MAX_DRIVER_ZONES" :error="errors.zoneIds" />
+
+        <!-- Status -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-          <div style="display:flex;flex-direction:column;gap:6px">
-            <label style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif">Zone</label>
-            <select
-              v-model="form.zoneId"
-              :style="`width:100%;height:42px;padding:0 16px;background:white;border:1px solid #e5e7eb;border-radius:16px;font-size:14px;color:${form.zoneId ? '#1a1a1a' : '#9ca3af'};font-family:'Manrope',sans-serif;outline:none;cursor:pointer;appearance:none;background-image:${chevronBg};background-repeat:no-repeat;background-position:right 12px center;box-sizing:border-box`"
-              @focus="($event.target as HTMLElement).style.borderColor='#ffb400'"
-              @blur="($event.target as HTMLElement).style.borderColor='#e5e7eb'"
-            >
-              <option value="" disabled>Select zone</option>
-              <option v-for="z in zones" :key="z.id" :value="z.id">{{ z.name }}</option>
-            </select>
-          </div>
           <div style="display:flex;flex-direction:column;gap:6px">
             <label style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif">Status</label>
             <select

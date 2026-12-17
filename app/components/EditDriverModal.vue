@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { Driver, Zone } from '~/types/driver'
+import { MAX_DRIVER_ZONES } from '~/types/driver'
 
 const props = defineProps<{
   driver: Driver
@@ -10,8 +11,13 @@ const emit = defineEmits<{
   (e: 'submit', data: Record<string, unknown>): void
 }>()
 
-const zones = ref<{ id: string; name: string }[]>([])
+const zones = ref<Zone[]>([])
 const submitting = ref(false)
+
+// Backend returns `zones` primary-first; fall back to the legacy single zone
+const initialZoneIds = props.driver?.zones?.length
+  ? props.driver.zones.map(z => z.id)
+  : (props.driver?.zone?.id ? [props.driver.zone.id] : [])
 
 // Split name into first/last
 const nameParts = (props.driver?.user?.name ?? '').trim().split(' ')
@@ -22,7 +28,7 @@ const form = reactive({
   phoneNumber:   props.driver?.phoneNumber ?? '',
   licenseNumber: props.driver?.licenseNumber ?? '',
   licenseExpiry: props.driver?.licenseExpiry ?? '',
-  zoneId:        props.driver?.zone?.id ?? '',
+  zoneIds:       [...initialZoneIds],
   status:        props.driver?.status ?? 'active',
 })
 
@@ -41,6 +47,7 @@ function validate() {
   if (!form.email.trim())       errors.email = 'Required'
   else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email)) errors.email = 'Invalid email'
   if (!form.phoneNumber.trim()) errors.phoneNumber = 'Required'
+  if (form.zoneIds.length > MAX_DRIVER_ZONES) errors.zoneIds = `Select at most ${MAX_DRIVER_ZONES} zones`
   return Object.keys(errors).length === 0
 }
 
@@ -60,7 +67,8 @@ function submit() {
     phoneNumber:   form.phoneNumber,
     licenseNumber: form.licenseNumber || undefined,
     licenseExpiry: form.licenseExpiry || undefined,
-    zoneId:        form.zoneId || undefined,
+    // Replace-all list: first entry is primary, [] clears every zone
+    zoneIds:       [...form.zoneIds],
     status:        form.status,
   })
 }
@@ -150,20 +158,11 @@ function onBlur(e: Event, field: string) {
           </div>
         </div>
 
-        <!-- Zone / Status -->
+        <!-- Zones -->
+        <ZoneMultiSelect v-model="form.zoneIds" :zones="zones" :max="MAX_DRIVER_ZONES" :error="errors.zoneIds" />
+
+        <!-- Status -->
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-          <div style="display:flex;flex-direction:column;gap:6px">
-            <label style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif">Zone</label>
-            <select
-              v-model="form.zoneId"
-              :style="`width:100%;height:42px;padding:0 16px;background:white;border:1px solid #e5e7eb;border-radius:16px;font-size:14px;color:#1a1a1a;font-family:'Manrope',sans-serif;outline:none;cursor:pointer;appearance:none;background-image:${chevronBg};background-repeat:no-repeat;background-position:right 12px center;box-sizing:border-box`"
-              @focus="($event.target as HTMLElement).style.borderColor='#ffb400'"
-              @blur="($event.target as HTMLElement).style.borderColor='#e5e7eb'"
-            >
-              <option value="">No Zone</option>
-              <option v-for="z in zones" :key="z.id" :value="z.id">{{ z.name }}</option>
-            </select>
-          </div>
           <div style="display:flex;flex-direction:column;gap:6px">
             <label style="font-size:14px;font-weight:500;color:#1a1a1a;font-family:'Manrope',sans-serif">Status</label>
             <select

@@ -6,6 +6,14 @@ export interface Zone {
   color?: string
 }
 
+/** One entry of a driver's coverage list — primary first, then by name. */
+export interface DriverZone extends Zone {
+  isPrimary: boolean
+}
+
+/** Backend cap on zones per driver (service rejects more with a 400). */
+export const MAX_DRIVER_ZONES = 30
+
 export interface DriverUser {
   name?: string
   email?: string
@@ -36,6 +44,7 @@ export interface Driver {
   licenseExpiry?: string
   zone?: Zone
   zoneId?: string
+  zones?: DriverZone[]
   status: 'active' | 'inactive' | 'on_leave' | 'on-route' | 'online'
   assignedTruck?: AssignedTruck | null
   assignedPickups?: number
@@ -65,6 +74,8 @@ export interface CreateDriverPayload {
   licenseNumber?: string
   licenseExpiry?: string
   zoneId?: string
+  /** Replace-all zone list; first entry becomes primary unless zoneId is also sent. */
+  zoneIds?: string[]
   status?: string
   perTripRate: number
   expectedTripsPerMonth: number
@@ -78,7 +89,9 @@ export interface UpdateDriverPayload {
   phoneNumber?: string
   licenseNumber?: string
   licenseExpiry?: string
-  zoneId?: string
+  zoneId?: string | null
+  /** Replace-all zone list. Omit to leave zones untouched; send [] to clear them. */
+  zoneIds?: string[]
   status?: string
 }
 
